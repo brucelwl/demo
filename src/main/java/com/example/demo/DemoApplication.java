@@ -1,47 +1,44 @@
 package com.example.demo;
 
-import com.example.demo.config.Address;
-import com.example.demo.config.UserInfo;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.dataformat.avro.AvroMapper;
+import com.fasterxml.jackson.dataformat.avro.AvroSchema;
+import com.fasterxml.jackson.dataformat.avro.jsr310.AvroJavaTimeModule;
+import com.fasterxml.jackson.dataformat.avro.schema.AvroSchemaGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.loader.ExecutableArchiveLauncher;
-import org.springframework.boot.loader.JarLauncher;
-import org.springframework.boot.loader.MainMethodRunner;
-import org.springframework.boot.web.servlet.ServletComponentScan;
-import org.springframework.context.ConfigurableApplicationContext;
 
-import java.util.List;
-
-/**
- * SpringBoot打成jar包后,真正的jar启动类是{@link JarLauncher},
- * 通过反射调用应用启动类的main(String[] args),
- * 实则如果SpringBoot定义应用启动类的启动方法也是可以的
- * @see ExecutableArchiveLauncher#getMainClass()
- * @see MainMethodRunner#run()
- */
-@ServletComponentScan
-//@EnableGitConfig(address = "http://localhost:454",branch = "dev")
-@SpringBootApplication
 public class DemoApplication {
     private static final Logger logger = LoggerFactory.getLogger(DemoApplication.class);
 
     public static void main(String[] args) throws Exception {
-        ConfigurableApplicationContext context = SpringApplication.run(DemoApplication.class, args);
 
-        UserInfo bean = context.getBean(UserInfo.class);
-        System.out.println(bean);
+        Student student = new Student();
+        student.setName("bruce");
+        student.setAge(18);
 
-        System.out.println(DemoApplication.class.getClassLoader());
+        AvroMapper avroMapper = new AvroMapper();
+        avroMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        avroMapper.registerModule(new AvroJavaTimeModule());
 
-        List<Address> addresses = bean.getAddresses();
-        for (Address address : addresses) {
-            System.out.println(address);
-        }
+        AvroSchemaGenerator gen = new AvroSchemaGenerator();
+        // gen.enableLogicalTypes();
+        avroMapper.acceptJsonFormatVisitor(Student.class, gen);
+        AvroSchema avroSchema = gen.getGeneratedSchema();
 
-        //TomcatServletWebServerFactory tomcatServletWebServerFactory = new TomcatServletWebServerFactory();
-        //tomcatServletWebServerFactory.setProtocol(Http11AprProtocol.class.getName());
+        byte[] bytes4 = avroMapper.writer(avroSchema).writeValueAsBytes(student);
+        System.out.println("Avro bytes length " + bytes4.length);
+
+        AvroSchemaGenerator gen2 = new AvroSchemaGenerator();
+        // gen2.enableLogicalTypes();
+        avroMapper.acceptJsonFormatVisitor(Student2.class, gen2);
+        AvroSchema avroSchema2 = gen2.getGeneratedSchema();
+
+        Student2 student22 = avroMapper.readerFor(Student2.class)
+                .with(avroSchema2)
+                .readValue(bytes4);
+        System.out.println(student22);
 
     }
 
